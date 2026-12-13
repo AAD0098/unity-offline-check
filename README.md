@@ -1,0 +1,102 @@
+# unity-offline-check
+
+Fast, license-free compile and hygiene checks for **Unity C#**, **URP/HLSL shaders**, and **`.meta` GUIDs** — built for **AI coding agents** (Claude Code, Codex, Cursor, Gemini CLI) and **Linux/WSL CI runners** without opening the Unity Editor.
+
+---
+
+## Why This Exists
+
+If you run AI coding agents on a Unity repo in Linux or WSL, you hit the same three walls constantly:
+
+1. **Agents break C# without knowing it** — missing `using` directives, wrong API signatures, forgotten `.asmdef` references, or `UnityEditor` code leaking into Player builds. Running the full Unity Editor on every commit is slow and needs a license.
+2. **Agents break shaders silently** — typos, mismatched HLSL types, or keyword variant bugs don't surface until Unity imports the `.shader` minutes later.
+3. **Headless commits miss `.meta` files** — Unity assigns random GUIDs on each developer's PC or CI run when a `.cs` or `.asset` file is committed without its `.meta`.
+
+`unity-offline-check` catches all three in **seconds** with zero Unity license required.
+
+---
+
+## What's Included
+
+| Check | Script | How it works | Typical Speed |
+| :--- | :--- | :--- | :--- |
+| **1. Unity C# Compile** | `scripts/offline_unity_compile.sh` | Pulls Unity's managed DLLs + Input System + Test Framework from a `unityci/editor` Docker image once, caches them locally, generates throwaway `.csproj` files for every `.asmdef`, and builds **both Editor and Player** targets via `.NET 8` (`netstandard2.1`, C# 9). | ~2–5s (after first cache) |
+| **2. HLSL / ShaderLab Check** | `scripts/offline_shader_compile.py` | Splits `.shader` files into `HLSLPROGRAM`/`CGPROGRAM` blocks (with `#line` directives so errors point to your real `.shader` line), strips Unity-only `#pragma`s, and compiles vertex/fragment stages across keyword variants using `dxc`/`fxc` and lightweight URP stubs (`shader_stubs/`). | ~1s |
+| **3. `.meta` Hygiene & Fix** | `scripts/unity_meta.py` | Scans `Assets/` for missing or orphaned `.meta` files and generates missing `.meta` files using deterministic MD5 GUIDs derived from the relative path. | <0.2s |
+
+---
+
+## Quickstart
+
+Clone the repo or copy it into your Unity project's `tools/` directory:
+
+```bash
+git clone https://github.com/gocolts12/unity-offline-check.git
+```
+
+### Run individual checks
+
+```bash
+# 1. Check for missing or orphaned .meta files (and optionally --fix them)
+./unity-offline-check meta --project /path/to/your-unity-project
+./unity-offline-check meta --project /path/to/your-unity-project --fix
+
+# 2. Check all .shader and .hlsl files under Assets/
+./unity-offline-check shaders --project /path/to/your-unity-project
+
+# 3. Compile-check all Unity C# assemblies (Editor + Player passes)
+./unity-offline-check csharp --project /path/to/your-unity-project
+```
+
+### Run all 3 checks together
+
+```bash
+./unity-offline-check all --project /path/to/your-unity-project
+```
+
+---
+
+## Requirements
+
+- **`.meta` check:** Python 3.10+ (standard library only)
+- **Shader check:** `dxc` or `fxc` on `PATH`, `UNITY_SHADER_COMPILER=/path/to/dxc`, or Windows SDK `dxc.exe`/`fxc.exe` (auto-discovered from WSL under `/mnt/c/Program Files (x86)/Windows Kits/10/bin/*/x64/`). Pass `--require-compiler` to fail in CI if no compiler is present.
+- **C# compile check:** `.NET 8 SDK` (`dotnet`), `python3`, and `docker` (only needed on the first run to populate `$UNITY_OFFLINE_CACHE`, default `~/.cache/unity-offline-check/<image-tag>`).
+
+### Useful Flags & Environment Variables
+
+- `UNITY_OFFLINE_CACHE`: Override the extracted GameCI assembly cache directory.
+- `--image-tag TAG`: Override the GameCI `unityci/editor` Docker image tag (default: `ubuntu-6000.3.28f1-base-3`).
+- `UNITY_SHADER_COMPILER`: Explicit path to `dxc` or `fxc` (or `none` to skip).
+- `--assets-subdir`: Subdirectory under `--project` to scan for shaders (default: `Assets`).
+- `--namespace`: Prefix used when hashing deterministic `.meta` GUIDs (default: `unity-offline-check`).
+
+---
+
+## Use with AI Coding Agents (`CLAUDE.md` / `AGENTS.md`)
+
+Drop a quick instruction into your repo's `AGENTS.md` or `CLAUDE.md`:
+
+```markdown
+Before committing any Unity C#, shader, or Asset changes:
+1. Run `python3 path/to/unity-offline-check/scripts/unity_meta.py --assets unity/Assets --fix`
+2. Run `python3 path/to/unity-offline-check/scripts/offline_shader_compile.py --project unity`
+3. Run `path/to/unity-offline-check/scripts/offline_unity_compile.sh --project unity`
+```
+
+---
+
+## Roadmap & Contributions Wanted
+
+This project is intentionally modular so anyone can contribute missing stubs or profiles in 15 minutes! Check out our [`good first issue`](https://github.com/gocolts12/unity-offline-check/issues?q=is%3Aopen+label%3A%22good+first+issue%22) tickets and [CONTRIBUTING.md](CONTRIBUTING.md):
+
+- Unity **2022.3 LTS** and **Unity 6.x** tested image profiles
+- Expanded **URP**, **HDRP**, and **Built-in RP** shader stubs (`Shadows.hlsl`, `DeclareDepthTexture.hlsl`, `UnityCG.cginc`)
+- Common UPM package C# stubs (**Cinemachine**, **Addressables**, **Netcode for GameObjects**, **TextMeshPro**)
+- Reusable **GitHub Action** (`action.yml`)
+- Native **PowerShell** wrapper (`unity-offline-check.ps1`) and macOS `dxc` discovery
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE).
