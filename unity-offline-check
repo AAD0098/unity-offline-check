@@ -53,7 +53,20 @@ case "$CMD" in
     exec python3 "$ROOT/scripts/offline_shader_compile.py" "$@"
     ;;
   meta)
-    exec python3 "$ROOT/scripts/unity_meta.py" "$@"
+    META_ARGS=()
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --project)
+          META_ARGS+=(--assets "$2/Assets")
+          shift 2
+          ;;
+        *)
+          META_ARGS+=("$1")
+          shift
+          ;;
+      esac
+    done
+    exec python3 "$ROOT/scripts/unity_meta.py" ${META_ARGS[@]+"${META_ARGS[@]}"}
     ;;
   all)
     # Each check rejects options it does not know, so send each option only where it belongs.

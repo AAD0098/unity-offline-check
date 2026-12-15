@@ -14,6 +14,20 @@ Contributions are very welcome—especially small, focused PRs that expand Unity
 4. **Add Tests (`tests/`)**
    - Sample `.shader`, `.hlsl`, `.asmdef`, and `.meta` fixtures that exercise edge cases.
 
+## Try the Example Project
+
+A minimal sample Unity project lives in `examples/minimal-unity-project/` (one `.asmdef`, one `.cs`, one `.shader`, and matching `.meta` files). Use it to try the CLI without setting up your own Unity project:
+
+```bash
+./unity-offline-check meta --project examples/minimal-unity-project
+./unity-offline-check shaders --project examples/minimal-unity-project
+./unity-offline-check csharp --project examples/minimal-unity-project
+# Run all three checks:
+./unity-offline-check all --project examples/minimal-unity-project
+```
+
+The `shaders` check skips when no `dxc`/`fxc` compiler is found (see the README for requirements), and the `csharp` check needs Docker plus the .NET 8 SDK to populate its cache on the first run. `tests/test_minimal_example.py` smoke-tests this fixture without those external tools.
+
 ## Running Local Checks Before Opening a PR
 
 ```bash
