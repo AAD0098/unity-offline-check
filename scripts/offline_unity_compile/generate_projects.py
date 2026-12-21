@@ -262,14 +262,20 @@ def main():
         thirdparty.update({x.name: x for x in (burst_stub, collections_stub, math_stub, urp_core, urp)})
         for package, source in (
             ("Unity.AI.Navigation", "UnityNavigationStub.cs"),
+            ("Unity.Addressables", "UnityAddressablesStub.cs"),
+            ("Unity.Cinemachine", "UnityCinemachineStub.cs"),
             ("Unity.Localization", "UnityLocalizationStub.cs"),
             ("Unity.Netcode.Runtime", "UnityNetcodeStub.cs"),
+            ("Unity.ResourceManager", "UnityResourceManagerStub.cs"),
+            ("Unity.TextMeshPro", "UnityTextMeshProStub.cs"),
             ("Unity.Splines", "UnitySplinesStub.cs"),
             ("Unity.Timeline", "UnityTimelineStub.cs"),
         ):
             stub = Asm(package, stubs, {}, "stub")
             stub.files = [os.path.join(stubs, source)]
-            if package == "Unity.Splines":
+            if package == "Unity.Addressables":
+                stub.refs = ["Unity.ResourceManager"]
+            elif package == "Unity.Splines":
                 stub.refs = ["Unity.Mathematics"]
             thirdparty[package] = stub
         if is_editor_pass:
