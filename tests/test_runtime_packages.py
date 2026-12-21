@@ -13,6 +13,10 @@ STUBS = Path(__file__).resolve().parents[1] / "scripts" / "offline_unity_compile
     ("Unity.AI.Navigation", "UnityNavigationStub.cs", ["NavMeshSurface", "NavMeshModifier", "NavMeshLink"]),
     ("Unity.Localization", "UnityLocalizationStub.cs", ["LocalizedString", "LocalizationSettings", "TableReference"]),
     ("Unity.Timeline", "UnityTimelineStub.cs", ["TimelineAsset", "TrackAsset", "TimelineClip"]),
+    ("Unity.Netcode.Runtime", "UnityNetcodeStub.cs", [
+        "NetworkBehaviour", "NetworkManager", "NetworkVariable<T>",
+        "RpcAttribute", "ServerRpcAttribute", "ClientRpcAttribute",
+    ]),
     ("Unity.Splines", "UnitySplinesStub.cs", ["SplineContainer", "Spline", "BezierKnot", "SplineUtility"]),
 ])
 def test_runtime_package_references(tmp_path, assembly, source, types):
