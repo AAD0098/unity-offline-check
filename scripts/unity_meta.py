@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -300,6 +301,20 @@ def scan(assets: Path | None = None, ignored: set[str] | None = None) -> tuple[l
     return missing, orphans
 
 
+def duplicate_guids(assets: Path, ignored: set[str]) -> dict[str, list[str]]:
+    paths = {}
+    for meta in sorted(assets.rglob("*.meta")):
+        if skipped(meta.relative_to(assets).as_posix(), ignored) or meta.is_symlink() or not meta.is_file():
+            continue
+        with meta.open(encoding="utf-8-sig", errors="replace") as source:
+            for line in source:
+                match = re.fullmatch(r"guid:\s*([0-9a-fA-F]{32})\s*", line)
+                if match:
+                    paths.setdefault(match[1].lower(), []).append(_display(meta, assets.parent))
+                    break
+    return {guid: files for guid, files in paths.items() if len(files) > 1}
+
+
 def meta_text(path: Path, assets: Path | None = None, namespace: str = "unity-offline-check") -> str:
     assets_dir = (assets or default_assets_dir()).resolve()
     rel = path.resolve().relative_to(assets_dir).as_posix()
@@ -379,21 +394,27 @@ def main(argv: list[str] | None = None) -> int:
             if not args.json and not args.quiet:
                 print(f"wrote {_display(path, root)}.meta")
         missing = still_missing
+    duplicates = duplicate_guids(assets_dir, ignored)
     if args.json:
         print(json.dumps({
             **({"removed": removed} if args.delete_orphans else {}),
             "missing": [_display(path, root) for path in missing],
             "orphans": [_display(path, root) for path in orphans],
             "fixed": fixed,
+            **({"duplicate_guids": duplicates} if duplicates else {}),
         }))
-        return int(bool(missing or orphans))
+        return int(bool(missing or orphans or duplicates))
+    for guid, files in duplicates.items():
+        print(f"duplicate GUID {guid}: {', '.join(files)}")
     for path in missing:
         print(f"missing .meta: {_display(path, root)}")
     for path in orphans:
         print(f"orphaned .meta (its asset is gone): {_display(path, root)}")
     wrote = f"; wrote {len(fixed)} with --fix" if fixed else ""
-    if missing or orphans:
-        if not args.quiet:
+    if missing or orphans or duplicates:
+        if duplicates:
+            wrote += f"; {len(duplicates)} duplicate GUID(s)"
+        if (missing or orphans) and not args.quiet:
             print("Correct case-only .meta renames, delete true orphans, then re-run with --fix")
         print(f"unity_meta: FAILED: {len(missing)} missing, {len(orphans)} orphaned .meta file(s){wrote}")
         return 1
