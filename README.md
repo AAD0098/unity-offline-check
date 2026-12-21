@@ -37,6 +37,10 @@ git clone https://github.com/gocolts12/unity-offline-check.git
 ### Run individual checks
 
 ```bash
+# Review orphans before deleting them. Case-only renames are preserved.
+# ./unity-offline-check meta --project /path/to/your-unity-project --delete-orphans --json
+# The removed array lists deleted metadata paths.
+
 # 1. Check for missing or orphaned .meta files (and optionally --fix them)
 ./unity-offline-check meta --project /path/to/your-unity-project
 ./unity-offline-check meta --project /path/to/your-unity-project --fix

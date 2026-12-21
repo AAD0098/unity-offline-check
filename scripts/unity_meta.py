@@ -319,6 +319,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--assets", type=Path, default=None,
                         help="Path to the Unity Assets directory (default: ./Assets or ./unity/Assets)")
     parser.add_argument("--json", action="store_true", help="Report missing, orphaned, and fixed paths as JSON")
+    parser.add_argument("--delete-orphans", action="store_true",
+                        help="Delete orphaned .meta files except possible case-only renames")
     parser.add_argument("--fix", action="store_true",
                         help="Write missing .meta files using deterministic GUIDs")
     parser.add_argument("--namespace", default="unity-offline-check",
@@ -337,6 +339,27 @@ def main(argv: list[str] | None = None) -> int:
     root = assets_dir.parent
     ignored = set(DEFAULT_IGNORED) | {item.strip("/") for item in args.ignore if item.strip("/")}
     missing, orphans = scan(assets_dir, ignored)
+    removed = []
+    if args.delete_orphans:
+        asset_names = {p.as_posix().casefold() for p in assets_dir.rglob("*")}
+        retained = []
+        for meta in orphans:
+            asset = meta.with_suffix("")
+            if (asset.as_posix().casefold() in asset_names or asset.exists() or asset.is_symlink()
+                    or meta.is_symlink() or not meta.is_file() or not meta.resolve().is_relative_to(assets_dir)):
+                retained.append(meta)
+                continue
+            display = _display(meta, root)
+            try:
+                meta.unlink()
+            except OSError as exc:
+                print(f"could not remove {display}: {exc}", file=sys.stderr)
+                retained.append(meta)
+                continue
+            removed.append(display)
+            if not args.json and not args.quiet:
+                print(f"removed {display}")
+        orphans = retained
     fixed = []
     if args.fix:
         orphan_names = {p.as_posix().casefold() for p in orphans}
@@ -358,6 +381,7 @@ def main(argv: list[str] | None = None) -> int:
         missing = still_missing
     if args.json:
         print(json.dumps({
+            **({"removed": removed} if args.delete_orphans else {}),
             "missing": [_display(path, root) for path in missing],
             "orphans": [_display(path, root) for path in orphans],
             "fixed": fixed,
