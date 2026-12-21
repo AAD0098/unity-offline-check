@@ -263,6 +263,7 @@ def main():
         for package, source in (
             ("Unity.AI.Navigation", "UnityNavigationStub.cs"),
             ("Unity.Localization", "UnityLocalizationStub.cs"),
+            ("Unity.Netcode.Runtime", "UnityNetcodeStub.cs"),
             ("Unity.Splines", "UnitySplinesStub.cs"),
             ("Unity.Timeline", "UnityTimelineStub.cs"),
         ):
