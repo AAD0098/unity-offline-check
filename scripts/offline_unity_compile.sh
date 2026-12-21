@@ -32,6 +32,7 @@ CACHE_OVERRIDE=""
 KEEP=0
 VERBOSE=0
 QUIET=0
+JSON=0
 
 usage() {
   cat <<USAGE
@@ -41,6 +42,7 @@ Usage: scripts/offline_unity_compile.sh [options]
   --cache DIR       where extracted Unity files are kept (default: $CACHE_ROOT/<image-tag>)
                     also configurable via UNITY_OFFLINE_CACHE. The first run fills it (~1 GB pull).
   --keep            keep the generated project folder and print its path
+  --json            write a single compile summary to stdout, diagnostics to stderr
   --verbose         print every compiler message, not just errors
   -q, --quiet       print only errors and the final RESULT line
   --help
@@ -54,6 +56,7 @@ while [ $# -gt 0 ]; do
     --image-tag) IMAGE_TAG="$2"; shift 2 ;;
     --cache) CACHE_OVERRIDE="$2"; shift 2 ;;
     --keep) KEEP=1; shift ;;
+    --json) JSON=1; shift ;;
     --verbose) VERBOSE=1; shift ;;
     --quiet|-q) QUIET=1; shift ;;
     --help|-h) usage; exit 0 ;;
@@ -62,6 +65,11 @@ while [ $# -gt 0 ]; do
 done
 if [ "$VERBOSE" = 1 ] && [ "$QUIET" = 1 ]; then
   echo "--quiet and --verbose cannot be used together" >&2; usage >&2; exit 2
+fi
+
+# Reserve the original stdout for the JSON document, including during cleanup.
+if [ "$JSON" = 1 ]; then
+  exec 3>&1 1>&2
 fi
 
 CACHE="${CACHE_OVERRIDE:-$CACHE_ROOT/$IMAGE_TAG}"
@@ -175,9 +183,30 @@ for pass in editor player; do
     tail -n 30 "$log"
     die "dotnet build failed in the $pass pass without a compiler error (see above)"
   fi
+  if [ "$JSON" = 1 ]; then continue; fi
   asms=$(python3 -I -c 'import json,sys;d=json.load(open(sys.argv[1]));print(len([p for p in d["passes"] if p["name"]==sys.argv[2]][0]["project_assemblies"]))' "$WORK/summary.json" "$pass")
   report+=("$pass pass: $asms project assemblies, $n error(s)")
 done
+
+if [ "$JSON" = 1 ]; then
+  python3 -I - "$WORK" "$IMAGE_TAG" >&3 <<'PY' || die "could not write the JSON summary"
+import json
+from pathlib import Path
+import sys
+
+work = Path(sys.argv[1])
+summary = json.loads((work / "summary.json").read_text(encoding="utf-8"))
+counts = {p["name"]: len(p["project_assemblies"]) for p in summary["passes"]}
+passes = {}
+for name in ("editor", "player"):
+    errors = (work / f"{name}.errors").read_text(encoding="utf-8", errors="replace")
+    passes[name] = {"assemblies": counts[name], "errors": errors.splitlines()}
+status = "failed" if any(p["errors"] for p in passes.values()) else "passed"
+print(json.dumps({"status": status, "image_tag": sys.argv[2], "passes": passes}))
+PY
+  if [ "$total_errors" -gt 0 ]; then exit 1; fi
+  exit 0
+fi
 
 say ""
 say "== Summary =="
