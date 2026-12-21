@@ -11,6 +11,10 @@ STUBS = Path(__file__).resolve().parents[1] / "scripts" / "offline_unity_compile
 
 @pytest.mark.parametrize("assembly,source,types", [
     ("Unity.AI.Navigation", "UnityNavigationStub.cs", ["NavMeshSurface", "NavMeshModifier", "NavMeshLink"]),
+    ("Unity.Addressables", "UnityAddressablesStub.cs", ["Addressables", "AssetReference"]),
+    ("Unity.Cinemachine", "UnityCinemachineStub.cs", ["CinemachineCamera", "CinemachineBrain"]),
+    ("Unity.ResourceManager", "UnityResourceManagerStub.cs", ["AsyncOperationHandle<T>"]),
+    ("Unity.TextMeshPro", "UnityTextMeshProStub.cs", ["TMP_Text", "TextMeshPro", "TextMeshProUGUI"]),
     ("Unity.Localization", "UnityLocalizationStub.cs", ["LocalizedString", "LocalizationSettings", "TableReference"]),
     ("Unity.Timeline", "UnityTimelineStub.cs", ["TimelineAsset", "TrackAsset", "TimelineClip"]),
     ("Unity.Netcode.Runtime", "UnityNetcodeStub.cs", [
@@ -37,6 +41,9 @@ def test_runtime_package_references(tmp_path, assembly, source, types):
         assert str(stub) in [ref.get("Include") for ref in game.iter("ProjectReference")]
         project = ElementTree.parse(stub)
         assert str(STUBS / source) in [item.get("Include") for item in project.iter("Compile")]
+        if assembly == "Unity.Addressables":
+            manager = projects / "Unity.ResourceManager" / "Unity.ResourceManager.csproj"
+            assert str(manager) in [ref.get("Include") for ref in project.iter("ProjectReference")]
         if assembly == "Unity.Splines":
             math = projects / "Unity.Mathematics" / "Unity.Mathematics.csproj"
             assert str(math) in [ref.get("Include") for ref in project.iter("ProjectReference")]
