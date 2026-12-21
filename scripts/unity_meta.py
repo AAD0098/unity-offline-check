@@ -1,3 +1,4 @@
+#!/usr/bin/env python
 """Check, and optionally write, Unity .meta files under Assets/.
 
 Unity gives every asset and folder a .meta file holding its GUID. Headless agents and CI runners
