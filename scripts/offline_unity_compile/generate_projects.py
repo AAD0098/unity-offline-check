@@ -154,6 +154,10 @@ def main():
             if not isinstance(vd, dict):
                 raise ValueError(f"invalid versionDefines entry {vd!r} in {path}")
             validate_define_symbol(vd.get("define"), path)
+        if name in project_asms:
+            raise ValueError(
+                f"duplicate assembly name {name!r}: {project_asms[name].path} and {path}"
+            )
         asm = Asm(name, os.path.dirname(path), data, path=path)
         project_asms[asm.name] = asm
         meta = path + ".meta"
