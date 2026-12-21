@@ -190,9 +190,9 @@ namespace Unity.Mathematics
         public static float distance(float2 a, float2 b) => length(a - b);
         public static float distance(float3 a, float3 b) => length(a - b);
 
-        public static float2 normalize(float2 v) { float len = length(v); return len > 0f ? v / len : float2.zero; }
-        public static float3 normalize(float3 v) { float len = length(v); return len > 0f ? v / len : float3.zero; }
-        public static float4 normalize(float4 v) { float len = length(v); return len > 0f ? v / len : float4.zero; }
+        public static float2 normalize(float2 v) { float len = length(v); return len > 0f ? v / len : default; }
+        public static float3 normalize(float3 v) { float len = length(v); return len > 0f ? v / len : default; }
+        public static float4 normalize(float4 v) { float len = length(v); return len > 0f ? v / len : default; }
 
         public static float radians(float deg) => deg * TORADIANS;
         public static float degrees(float rad) => rad * TODEGREES;

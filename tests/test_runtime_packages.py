@@ -1,0 +1,42 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+from xml.etree import ElementTree
+
+import pytest
+
+STUBS = Path(__file__).resolve().parents[1] / "scripts" / "offline_unity_compile"
+
+
+@pytest.mark.parametrize("assembly,source,types", [
+    ("Unity.AI.Navigation", "UnityNavigationStub.cs", ["NavMeshSurface", "NavMeshModifier", "NavMeshLink"]),
+    ("Unity.Localization", "UnityLocalizationStub.cs", ["LocalizedString", "LocalizationSettings", "TableReference"]),
+    ("Unity.Timeline", "UnityTimelineStub.cs", ["TimelineAsset", "TrackAsset", "TimelineClip"]),
+    ("Unity.Splines", "UnitySplinesStub.cs", ["SplineContainer", "Spline", "BezierKnot", "SplineUtility"]),
+])
+def test_runtime_package_references(tmp_path, assembly, source, types):
+    assets = tmp_path / "Assets"
+    assets.mkdir()
+    (assets / "Game.asmdef").write_text(json.dumps({"name": "Game", "references": [assembly]}))
+    (assets / "Game.cs").write_text("class Game {}")
+    out = tmp_path / "out"
+    subprocess.run([
+        sys.executable, STUBS / "generate_projects.py", "--project", tmp_path,
+        "--cache", tmp_path / "cache", "--out", out, "--stubs", STUBS,
+    ], check=True)
+
+    for target in ("editor", "player"):
+        projects = out / target / "proj"
+        game = ElementTree.parse(projects / "Game" / "Game.csproj")
+        stub = projects / assembly / f"{assembly}.csproj"
+        assert str(stub) in [ref.get("Include") for ref in game.iter("ProjectReference")]
+        project = ElementTree.parse(stub)
+        assert str(STUBS / source) in [item.get("Include") for item in project.iter("Compile")]
+        if assembly == "Unity.Splines":
+            math = projects / "Unity.Mathematics" / "Unity.Mathematics.csproj"
+            assert str(math) in [ref.get("Include") for ref in project.iter("ProjectReference")]
+
+    text = (STUBS / source).read_text(encoding="utf-8")
+    for name in types:
+        assert f"class {name}" in text or f"struct {name}" in text

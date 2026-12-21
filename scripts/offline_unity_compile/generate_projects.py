@@ -256,6 +256,17 @@ def main():
         urp.files = [os.path.join(stubs, "UrpStubs.cs")]
         urp.refs = ["Unity.RenderPipelines.Core.Runtime"]
         thirdparty.update({x.name: x for x in (burst_stub, collections_stub, math_stub, urp_core, urp)})
+        for package, source in (
+            ("Unity.AI.Navigation", "UnityNavigationStub.cs"),
+            ("Unity.Localization", "UnityLocalizationStub.cs"),
+            ("Unity.Splines", "UnitySplinesStub.cs"),
+            ("Unity.Timeline", "UnityTimelineStub.cs"),
+        ):
+            stub = Asm(package, stubs, {}, "stub")
+            stub.files = [os.path.join(stubs, source)]
+            if package == "Unity.Splines":
+                stub.refs = ["Unity.Mathematics"]
+            thirdparty[package] = stub
         if is_editor_pass:
             thirdparty.update({x.name: x for x in (tr, etr)})
             if "Unity.InputSystem" in thirdparty and os.path.isdir(os.path.join(pkg_is, "Tests", "TestFixture")):
