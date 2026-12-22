@@ -114,6 +114,65 @@ def read_json(path):
         return json.load(f)
 
 
+_IDENTIFIERS = r"[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*"
+_SEMVER = re.compile(
+    r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+    rf"(?:-({_IDENTIFIERS}))?(?:\+{_IDENTIFIERS})?"
+)
+
+
+def _version_key(value):
+    """SemVer precedence ignores build metadata and ranks a release above its prereleases."""
+    match = _SEMVER.fullmatch(value) if isinstance(value, str) else None
+    if not match:
+        return None
+    major, minor, patch, pre = match.groups()
+    # Compare numeric tokens by length then digits, without a machine integer limit.
+    def number(digits):
+        return len(digits), digits
+
+    identifiers = []
+    if pre:
+        for part in pre.split("."):
+            if part.isdigit():
+                if len(part) > 1 and part.startswith("0"):
+                    return None
+                identifiers.append((0, number(part)))
+            else:
+                identifiers.append((1, part))
+    return number(major), number(minor), number(patch), pre is None, identifiers
+
+
+def matches_version(version, expression):
+    """A bare version is a minimum, [v] is exact, and intervals use mathematical brackets."""
+    if not isinstance(expression, str):
+        return False
+    expr = expression.strip()
+    if not expr:
+        return True  # Presence alone suffices, including for file: and git dependencies.
+    current = _version_key(version)
+    if current is None:
+        return False
+    if expr[0] not in "[(":
+        minimum = _version_key(expr)
+        return minimum is not None and current >= minimum
+    if expr[-1] not in ")]":
+        return False
+    left, comma, right = expr[1:-1].partition(",")
+    if not comma:
+        return expr[0] == "[" and expr[-1] == "]" and current == _version_key(left.strip())
+    left, right = left.strip(), right.strip()
+    if left:
+        low = _version_key(left)
+        if low is None or current < low or (current == low and expr[0] == "("):
+            return False
+    if right:
+        high = _version_key(right)
+        if high is None or current > high or (current == high and expr[-1] == ")"):
+            return False
+    return bool(left or right)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--project", required=True)
@@ -320,7 +379,10 @@ def main():
         def version_defines(asm):
             out_defs = []
             for vd in asm.data.get("versionDefines", []):
-                if vd.get("name") in packages or vd.get("name", "").startswith("com.unity.modules."):
+                name = vd.get("name", "")
+                if name in manifest and not matches_version(manifest[name], vd.get("expression", "")):
+                    continue
+                if name in packages or name.startswith("com.unity.modules."):
                     out_defs.append(validate_define_symbol(vd.get("define"), asm.path or asm.name))
             return out_defs
 
