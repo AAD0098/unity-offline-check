@@ -72,7 +72,7 @@ BLOCK_START = {"HLSLINCLUDE": ("include", "ENDHLSL", "hlsl"), "HLSLPROGRAM": ("p
 BLOCK_RE = re.compile(r"\b(HLSLINCLUDE|HLSLPROGRAM|CGINCLUDE|CGPROGRAM)\b")
 PRAGMA_RE = re.compile(r"^[ \t]*#[ \t]*pragma[ \t]+(\w+)(.*)$", re.M)
 KEYWORD_PRAGMA_RE = re.compile(r"^(multi_compile|shader_feature|dynamic_branch)(_local)?(_vertex|_fragment)?$")
-INCLUDE_RE = re.compile(r'^[ \t]*#[ \t]*include[ \t]+"([^"]+)"', re.M)
+INCLUDE_RE = re.compile(r'^[ \t]*#[ \t]*include(?P<pragmas>_with_pragmas)?[ \t]+"(?P<path>[^"]+)"', re.M)
 # Pragmas the HLSL compilers understand; every other #pragma is Unity's and is blanked.
 KEEP_PRAGMAS = {"warning", "pack_matrix", "once", "def"}
 # multi_compile shortcuts that add keywords to the variant with everything on.
@@ -334,8 +334,8 @@ def transitive_includes(path: Path, include_dirs: list[Path], seen=None) -> set[
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return seen
-    for name in INCLUDE_RE.findall(text):
-        found = resolve_include(name, path, include_dirs)
+    for match in INCLUDE_RE.finditer(text):
+        found = resolve_include(match["path"], path, include_dirs)
         if found and found not in seen:
             seen.add(found)
             transitive_includes(found, include_dirs, seen)
@@ -347,21 +347,30 @@ def transitive_includes(path: Path, include_dirs: list[Path], seen=None) -> set[
 URP_CORE = "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
 
-def expand(text: str, path: Path, first_line: int, include_dirs: list[Path], depth: int = 0) -> str:
+def expand(text: str, path: Path, first_line: int, include_dirs: list[Path], depth: int = 0,
+           *, pragmas: list[str] | None = None) -> str:
     """Strips Unity pragmas and pastes every resolvable #include in, as a preprocessor would, with #line
     directives so the compiler reports each file's own path and line. One self-contained file per compile
     keeps a Windows compiler from probing include folders over WSL's slow file share. An include that
-    does not resolve is left for the compiler to report."""
+    does not resolve is left for the compiler to report.
+
+    Collect program pragmas in source order, descending only through #include_with_pragmas.
+    Ordinary includes contribute code but cannot introduce Unity keywords."""
     if depth > 32:
         raise ShaderError(path, None, "includes nest more than 32 deep")
     out = [line_directive(first_line, path)]
-    for number, line in enumerate(strip_unity_pragmas(text).split("\n"), start=first_line):
+    for number, line in enumerate(text.split("\n"), start=first_line):
+        if PRAGMA_RE.match(line):
+            if pragmas is not None:
+                pragmas.append(line)
+            line = strip_unity_pragmas(line)
         match = INCLUDE_RE.match(line)
-        found = resolve_include(match.group(1), path, include_dirs) if match else None
+        found = resolve_include(match["path"], path, include_dirs) if match else None
         if found is None:
             out.append(line + "\n")
             continue
-        out.append(expand(found.read_text(encoding="utf-8", errors="replace"), found, 1, include_dirs, depth + 1))
+        out.append(expand(found.read_text(encoding="utf-8", errors="replace"), found, 1, include_dirs,
+                          depth + 1, pragmas=pragmas if match["pragmas"] else None))
         out.append("\n" + line_directive(number + 1, path))
     return "".join(out)
 
@@ -384,10 +393,11 @@ def shader_jobs(path: Path, include_dirs: list[Path]) -> list[Job]:
         if block.lang == "cg":
             # Unity adds its built-in variables to CG blocks; the URP Core stand-in is the nearest match.
             unit += expand(f'#include "{URP_CORE}"', path, block.line, dirs)
+        pragmas = []
         for inc in includes:
-            unit += expand(inc.text, path, inc.line, dirs) + "\n"
-        unit += expand(block.text, path, block.line, dirs) + "\n"
-        entries, target, keyword_sets = program_pragmas("\n".join([*(i.text for i in includes), block.text]))
+            unit += expand(inc.text, path, inc.line, dirs, pragmas=pragmas) + "\n"
+        unit += expand(block.text, path, block.line, dirs, pragmas=pragmas) + "\n"
+        entries, target, keyword_sets = program_pragmas("\n".join(pragmas))
         if not entries:
             raise ShaderError(path, block.line, "program has no #pragma vertex or #pragma fragment")
         variants = keyword_variants(keyword_sets)
